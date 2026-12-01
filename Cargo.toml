@@ -1,0 +1,64 @@
+[package]
+name = "claude-usage-tray"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Windows taskbar widget and tray icon that show Claude Code plan usage (5-hour and weekly limits)."
+license = "MIT"
+publish = false
+build = "build.rs"
+
+[lib]
+name = "claude_usage_tray"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ClaudeUsageTray"
+path = "src/main.rs"
+
+# Separate uninstaller (also registered in Settings → Apps by the installer).
+[[bin]]
+name = "ClaudeUsageTray-Uninstall"
+path = "src/uninstall_main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+# No "clock" feature: it pulls in windows-link (raw-dylib), which needs dlltool
+# and an assembler on the GNU toolchain. Local offset comes from src/localtime.rs.
+chrono = { version = "0.4.38", default-features = false, features = ["std", "now", "serde"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_System_Time",
+    "Win32_UI_Accessibility",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+embed-manifest = "1.4"
+
+[profile.release]
+# Size-leaning but not extreme: "s" keeps loops vectorised enough for the tiny
+# amount of pixel work we do, LTO + 1 CGU removes dead code from windows-sys.
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+# Keep unwinding: a panic inside the usage worker is caught and reported as an
+# error instead of killing the whole tray process.
+panic = "unwind"
+debug = false

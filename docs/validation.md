@@ -52,4 +52,4 @@ with `EnumWindows`/`GetWindowLongW`, and screenshots were taken of the taskbar.
 | Taskbar top/left/right | ⚠️ unit-tested only | the user's taskbar was not moved |
 | Windows 11 | ❌ not tested | no Windows 11 machine available (see taskbar-integration.md) |
 | Live theme switch | ⚠️ not live-tested | dark palette verified; light palette code path not switched live to avoid changing system settings |
-| Server throttling | ✅ handled | after the test burst Claude Code returned `rate_limits: null`; app now classifies it as `temporarily_unavailable`, keeps cached values dimmed with the reason, retries after ≥ 5 min |
+| `rate_limits: null` | ✅ handled | classified as `temporarily_unavailable`, cached values dimmed with the reason, retry after ≥ 5 min. Note: the original "test burst throttling" was really the helper's `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` blocking the request (fixed 2026-12-02, see claude-code-usage-research.md) |

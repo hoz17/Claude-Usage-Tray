@@ -142,7 +142,9 @@ pub fn parse_get_usage_response(
     let Some(rl) = rate_limits else {
         // `rate_limits_available: true` with `rate_limits: null` is how
         // Claude Code reports that its usage request failed (e.g. HTTP 429
-        // with a retry hold, or offline). Older CLIs without the flag: protocol.
+        // with a retry hold, offline, or refused locally because the CLI runs
+        // in essential-traffic mode – see `claude_code::CHILD_ENV`). Older
+        // CLIs without the flag: protocol.
         return Err(if available == Some(true) {
             UsageError::TemporarilyUnavailable
         } else {

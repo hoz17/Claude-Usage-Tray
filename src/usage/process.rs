@@ -34,6 +34,8 @@ pub struct ProcessSpec<'a> {
     pub stdin: &'a [u8],
     pub cwd: Option<&'a Path>,
     pub env: &'a [(&'a str, &'a str)],
+    /// Variables removed from the inherited environment (applied before `env`).
+    pub env_remove: &'a [&'a str],
     pub timeout: Duration,
     /// Maximum number of stdout bytes kept (the rest is drained and dropped).
     pub max_stdout: usize,
@@ -135,6 +137,9 @@ pub fn run_hidden(spec: &ProcessSpec<'_>) -> std::io::Result<ProcessOutput> {
     if let Some(cwd) = spec.cwd {
         cmd.current_dir(cwd);
     }
+    for k in spec.env_remove {
+        cmd.env_remove(k);
+    }
     for (k, v) in spec.env {
         cmd.env(k, v);
     }
@@ -208,6 +213,7 @@ mod tests {
             stdin: b"",
             cwd: None,
             env: &[],
+            env_remove: &[],
             timeout: Duration::from_secs(20),
             max_stdout: 1024,
         })
@@ -228,12 +234,33 @@ mod tests {
             stdin: b"",
             cwd: None,
             env: &[],
+            env_remove: &[],
             timeout: Duration::from_millis(500),
             max_stdout: 1024,
         })
         .unwrap();
         assert!(out.timed_out);
         assert!(out.elapsed < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn removes_inherited_variables() {
+        // COMPUTERNAME is always set on Windows; cmd prints `[%COMPUTERNAME%]`
+        // verbatim when the variable is undefined.
+        assert!(std::env::var_os("COMPUTERNAME").is_some());
+        let exe = cmd_exe();
+        let out = run_hidden(&ProcessSpec {
+            program: &exe,
+            args: &["/C", "echo [%COMPUTERNAME%]"],
+            stdin: b"",
+            cwd: None,
+            env: &[],
+            env_remove: &["COMPUTERNAME"],
+            timeout: Duration::from_secs(20),
+            max_stdout: 1024,
+        })
+        .unwrap();
+        assert_eq!(out.stdout.trim(), "[%COMPUTERNAME%]");
     }
 
     #[test]
@@ -244,6 +271,7 @@ mod tests {
             stdin: b"",
             cwd: None,
             env: &[],
+            env_remove: &[],
             timeout: Duration::from_secs(1),
             max_stdout: 16,
         })

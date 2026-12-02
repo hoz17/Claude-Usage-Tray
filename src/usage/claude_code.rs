@@ -42,8 +42,21 @@ const LEAN_ARGS: &[&str] = &[
     "--disable-slash-commands",
 ];
 
-/// Environment for the helper process only.
-const CHILD_ENV: &[(&str, &str)] = &[("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")];
+/// Environment for the helper process only: no telemetry, no auto-update in
+/// a process that lives for a second.
+///
+/// Never `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`: it puts the CLI in
+/// "essential-traffic" mode, whose HTTP layer refuses `GET /api/oauth/usage`
+/// locally (`reason: "essential-traffic-only"`, no request is sent). The CLI
+/// then answers `get_usage` with `rate_limits: null`, or with the usage
+/// snapshot another Claude Code process cached in `~/.claude.json` if that is
+/// less than an hour old – which made the failure look intermittent.
+/// `DISABLE_TELEMETRY` only selects "no-telemetry" mode, which still allows it.
+const CHILD_ENV: &[(&str, &str)] = &[("DISABLE_TELEMETRY", "1"), ("DISABLE_AUTOUPDATER", "1")];
+
+/// Inherited variables removed for the helper process (see `CHILD_ENV`): the
+/// helper exists only to make the usage request this variable blocks.
+const CHILD_ENV_REMOVE: &[&str] = &["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"];
 
 const MAX_STDOUT: usize = 4 * 1024 * 1024;
 const VERSION_TIMEOUT: Duration = Duration::from_secs(20);
@@ -123,6 +136,7 @@ impl ClaudeCodeProvider {
             stdin: request.as_bytes(),
             cwd: self.cwd(),
             env: CHILD_ENV,
+            env_remove: CHILD_ENV_REMOVE,
             timeout: self.timeout,
             max_stdout: MAX_STDOUT,
         })
@@ -185,6 +199,7 @@ impl UsageProvider for ClaudeCodeProvider {
             stdin: b"",
             cwd: self.cwd(),
             env: CHILD_ENV,
+            env_remove: CHILD_ENV_REMOVE,
             timeout: VERSION_TIMEOUT,
             max_stdout: 64 * 1024,
         })
@@ -199,5 +214,19 @@ impl UsageProvider for ClaudeCodeProvider {
             }),
             None => Err(parser::classify_failure(out.exit_code, &out.stderr)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Regression: with this variable the CLI refuses the usage request
+    /// locally and every refresh reports "temporarily unavailable".
+    #[test]
+    fn helper_never_runs_in_essential_traffic_mode() {
+        const BLOCKING: &str = "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC";
+        assert!(CHILD_ENV.iter().all(|(k, _)| *k != BLOCKING));
+        assert!(CHILD_ENV_REMOVE.contains(&BLOCKING));
     }
 }

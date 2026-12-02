@@ -89,8 +89,10 @@ claude -p --input-format stream-json --output-format stream-json --verbose
        --safe-mode --disable-slash-commands
 ```
 
-Environment: `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` (no auto-update check
-or telemetry in the short-lived helper process). Working directory: the app's
+Environment: `DISABLE_TELEMETRY=1`, `DISABLE_AUTOUPDATER=1` (no telemetry or
+auto-update in the short-lived helper process), and an inherited
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is **removed** – that variable blocks
+the usage request itself (see *Essential-traffic mode* below). Working directory: the app's
 data directory. Process is started with `CREATE_NO_WINDOW`, inside a Job Object
 with `KILL_ON_JOB_CLOSE`.
 
@@ -190,34 +192,53 @@ profile scope) — rate_limits will be null."*
 * With a fake CLI that never answers and `cli_timeout_seconds = 5`, the
   process tree (`cmd.exe` → `ping.exe`) was killed after 5 s by the job object.
 
-## Server-side throttling (observed)
+## Essential-traffic mode blocks the usage request (root cause, 2026-12-02)
 
-After a deliberate test burst (≈25 `get_usage` calls in 15 minutes from app
-restarts, manual refreshes and probes, on top of the interactive Claude Code
-session) the CLI started answering:
+Versions up to 0.1.0 started the helper with
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`. The app then reported
+*temporarily unavailable* for 17 hours straight at a 10-minute interval
+(≈ 6 calls per hour, also overnight), which no rate limit explains.
 
-```json
-{"subscription_type":"team","rate_limits_available":true,"rate_limits":null,"behaviors":null}
-```
+What the CLI (2.1.333 and 2.1.334) actually does:
 
-The CLI's own code (`get_usage` handler) shows why: when its
-`GET /api/oauth/usage` call fails, e.g. with HTTP 429, it records a retry hold
-(`heldUntilMs`) and reports `status: "unavailable"`, which `get_usage` turns into
-`rate_limits: null`. While the hold lasts the CLI answers in ~30 ms without
-contacting the server. The debug log (`--debug-file`) only shows
-`fetchUtilization: GET /api/oauth/usage (attempt 1)`, no status code.
+* `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` selects traffic mode
+  `"essential-traffic"` (`DISABLE_TELEMETRY` / `DO_NOT_TRACK` select
+  `"no-telemetry"`, which does not have this effect).
+* In that mode its HTTP layer refuses every request not flagged
+  `bypassEssentialTrafficOnly` **before sending it**
+  (`{ok: false, reason: "essential-traffic-only"}`). The usage read is not
+  flagged, so `GET /api/oauth/usage` never leaves the machine. The debug log
+  still prints `fetchUtilization: GET /api/oauth/usage (attempt 1)` (logged
+  before the check), followed by neither `200 after …` nor `… remembered for
+  this bearer` (the 401/403/429 path).
+* `get_usage` then falls back to the snapshot any Claude Code process stores in
+  `~/.claude.json` (`cachedUsageUtilization`) after a real fetch: used directly
+  when < 60 s old, as a fallback when ≤ 1 hour old. Older → `rate_limits: null`.
 
-Consequences for the app:
+That is why it *looked* intermittent: whenever an interactive Claude Code
+session had fetched usage (e.g. `/usage`), the app showed that snapshot – frozen
+values (`5h=9.0% weekly=43.0%` for a whole hour in the log) – for up to an hour,
+then failed again. The earlier diagnosis "server throttling after a test burst"
+was this same effect.
 
-* `rate_limits_available: true` + `rate_limits: null` → `TemporarilyUnavailable`
-  (not a protocol error); next attempt after at least **5 minutes**, growing
-  exponentially to 15 minutes.
-* Manual refreshes are limited to one per 20 s, and a click only refreshes
-  data older than 60 s.
-* The limit appears to be per account and shared with Claude Code itself, so
-  very short refresh intervals (15/30 s) can make *Claude Code's own* `/usage`
-  temporarily unavailable too. The default stays at 60 s, which ran without
-  throttling during normal operation.
+Verified with identical flags on 2.1.334:
+
+| Helper environment | Result |
+|---|---|
+| `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` | `rate_limits: null`; no request sent (answer ~25 ms after the "GET" line) |
+| none | `fetchUtilization: 200 after 1 attempt(s)`, live values |
+| `DISABLE_TELEMETRY=1 DISABLE_AUTOUPDATER=1` (now used) | `200 after 1 attempt(s)`, live values; plugin auto-update skipped |
+
+## Server-side throttling
+
+Real throttling still exists: on HTTP 429/403 the CLI remembers the answer per
+bearer token for `Retry-After` (default 5 minutes, max 1 hour) and logs
+`fetchUtilization: 429 remembered for this bearer; not asking again for Ns`.
+`get_usage` reports it the same way (`rate_limits: null`, or the ≤ 1 h old
+snapshot). The app treats `rate_limits_available: true` + `rate_limits: null`
+as `TemporarilyUnavailable` and waits at least **5 minutes**, growing to
+15 minutes; manual refreshes are limited to one per 20 s (120 s while
+unavailable). The default 60 s interval is fine.
 
 ## Limitations
 

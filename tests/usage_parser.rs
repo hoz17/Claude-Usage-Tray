@@ -94,7 +94,8 @@ fn rate_limits_not_applicable() {
 
 #[test]
 fn rate_limits_null_while_available_is_temporary() {
-    // Observed from Claude Code 2.1.333 while its usage endpoint was rate limiting.
+    // Observed from Claude Code 2.1.333/2.1.334 whenever its usage request
+    // fails (HTTP 429, offline, or refused in essential-traffic mode).
     let line = r#"{"type":"control_response","response":{"subtype":"success","request_id":"u1","response":{"session":{"total_cost_usd":0},"subscription_type":"team","rate_limits_available":true,"rate_limits":null,"behaviors":null}}}"#;
     let err = scan_output(line, "u1", now()).unwrap().unwrap_err();
     assert_eq!(err, UsageError::TemporarilyUnavailable);

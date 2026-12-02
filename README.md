@@ -139,9 +139,12 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 * Claude Code uses its own login; **this app never reads or stores credentials**
 * failures back off exponentially (up to 15 minutes); Refresh retries at once
   (at most once per 20 s)
-* Claude's usage endpoint rate limits aggressive polling (the limit is shared
-  with Claude Code itself); when that happens the app keeps showing the last
-  values as cached and retries after at least 5 minutes. 60 s is a safe interval.
+* the helper runs with `DISABLE_TELEMETRY=1` and `DISABLE_AUTOUPDATER=1`; an
+  inherited `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is removed for it,
+  because that mode makes Claude Code skip the usage request entirely
+* if Claude's usage endpoint is rate limiting or unreachable, the app keeps
+  showing the last values as cached and retries after at least 5 minutes.
+  60 s is a safe interval.
 
 Details and measurements: [docs/claude-code-usage-research.md](docs/claude-code-usage-research.md).
 

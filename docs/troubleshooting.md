@@ -16,7 +16,7 @@ The app has no usage data. Hover the widget to see why, or check the log for
 | Plan limits are not available for this login | You are using an API key / Bedrock / Vertex. Plan limits only exist for claude.ai subscriptions. |
 | This Claude Code version cannot report usage | Update Claude Code (`claude update`). |
 | did not answer within N s | Slow machine or network: raise `cli_timeout_seconds`. |
-| usage service is temporarily unavailable | Claude's usage endpoint is rate limiting (often after many refreshes in a short time, shared with Claude Code itself) or you are offline. The app waits at least 5 minutes before retrying; avoid 15/30 s intervals if this happens often. |
+| usage service is temporarily unavailable | Claude Code could not read the usage endpoint: rate limiting, offline, or Claude Code runs in essential-traffic mode. **Permanently** unavailable on version 0.1.0 and earlier: update the app (those builds set `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, which blocks the request). If `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set in the `env` block of `~/.claude/settings.json` (or managed settings), Claude Code applies it itself and the app cannot undo that. The app waits at least 5 minutes before retrying. |
 
 ## Values are dimmed
 

@@ -6,6 +6,7 @@
     dist\ClaudeUsageTray.exe            the app; double-click it to install (or run --install)
     dist\ClaudeUsageTray-Uninstall.exe  the uninstaller
     dist\README.md
+    dist\LICENSE
 .PARAMETER Clean
     Run `cargo clean` first.
 .PARAMETER SkipClippy
@@ -71,6 +72,7 @@ foreach ($name in $outputs) {
     Copy-Item (Join-Path $release $name) $dist -Force
 }
 Copy-Item (Join-Path $root 'README.md') $dist -Force
+Copy-Item (Join-Path $root 'LICENSE') $dist -Force
 
 Write-Host ''
 foreach ($name in $outputs) {

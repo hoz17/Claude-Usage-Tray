@@ -208,3 +208,7 @@ Start Menu shortcuts, the Settings → Apps entry and the program folder.
 ClaudeUsageTray-Uninstall.exe --quiet                 no dialogs, keep settings
 ClaudeUsageTray-Uninstall.exe --quiet --remove-data   no dialogs, delete everything
 ```
+
+## License
+
+[MIT](LICENSE)
